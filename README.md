@@ -64,6 +64,7 @@ Options:
 - `-c, --cwd <CWD>`: repository directory; defaults to the current directory.
 - `-i, --interval <INTERVAL>`: seconds between polling passes; defaults to `30`.
 - `-p, --pr <PR>`: PR number in the checkout's `origin` repository.
+- `--socket <PATH>`: replay session history and stream JSON events through a Unix socket.
 
 Without `--pr`, the watcher selects open, closed, and merged PRs using
 `ORIGIN_OWNER:CURRENT_BRANCH`. Historical PRs for the same branch can appear.
@@ -120,6 +121,32 @@ To select inline review comment payloads:
 ```sh
 github-stream | jq --unbuffered 'select(.type == "review_comment") | .data'
 ```
+
+### Unix socket output
+
+Enable a Unix socket while keeping standard output:
+
+```sh
+github-stream --pr 42 --socket "$XDG_RUNTIME_DIR/github-stream/events.sock"
+```
+
+Connect from another terminal:
+
+```sh
+socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/github-stream/events.sock"
+```
+
+The server creates parent directories and restricts socket access to your user
+(mode `0600`). An existing path causes startup to fail; it is never overwritten.
+Multiple clients can connect. Each connection receives every event emitted since
+startup in order, then continues receiving live newline-delimited JSON events.
+Reconnecting replays the session history from the beginning.
+
+With `--socket`, history is retained in memory even with no clients connected.
+Memory usage grows with session history; history resets when the process exits.
+Clients whose writes stall for five seconds are disconnected without blocking polling.
+The socket is removed on `Ctrl-C` and normal exit. After an abrupt termination,
+remove the leftover socket before restarting.
 
 ## Coverage and limits
 

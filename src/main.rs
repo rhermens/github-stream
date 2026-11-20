@@ -18,7 +18,9 @@ use octocrab::{
 use serde::Serialize;
 
 mod cli;
+mod socket;
 use cli::Args;
+use socket::{EventLog, SocketServer};
 
 #[derive(Debug, PartialEq, Eq, Hash)]
 enum EventKey {
@@ -87,14 +89,16 @@ struct ReportState {
     pr: PullRequest,
     fetched_at: Option<chrono::DateTime<Utc>>,
     events: HashMap<EventKey, Event>,
+    socket_events: Option<EventLog>,
 }
 
 impl ReportState {
-    pub fn new(pr: PullRequest) -> Self {
+    pub fn new(pr: PullRequest, socket_events: Option<EventLog>) -> Self {
         let ret = Self {
             pr,
             fetched_at: None,
             events: HashMap::with_capacity(6),
+            socket_events,
         };
         ret.emit(&PR::PullRequest(&ret.pr));
         ret
@@ -110,10 +114,11 @@ impl ReportState {
     }
 
     fn emit<T: Serialize>(&self, event: &T) {
-        println!(
-            "{}",
-            serde_json::to_string(event).expect("Unable to write json")
-        );
+        let json = serde_json::to_string(event).expect("Unable to write json");
+        println!("{json}");
+        if let Some(events) = &self.socket_events {
+            events.push(format!("{json}\n"));
+        }
     }
 
     pub fn maybe_set_event(&mut self, event: Event) {
@@ -258,6 +263,21 @@ async fn fetch_check_runs(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+    let socket = args.socket.as_deref().map(SocketServer::bind).transpose()?;
+    let socket_events = socket.as_ref().map(SocketServer::events);
+    tokio::select! {
+        result = watch(args, socket_events) => result,
+        result = tokio::signal::ctrl_c() => {
+            result?;
+            Ok(())
+        }
+    }
+}
+
+async fn watch(
+    args: Args,
+    socket_events: Option<EventLog>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let cwd = args
         .cwd
         .or(env::current_dir().ok())
@@ -307,7 +327,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     entry.into_mut()
                 }
                 std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(ReportState::new(pr))
+                    entry.insert(ReportState::new(pr, socket_events.clone()))
                 }
             };
         }

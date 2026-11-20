@@ -35,4 +35,12 @@ pub struct Args {
     /// Fork PRs with a different head owner are not selected in this mode.
     #[arg(short, long)]
     pub pr: Option<u64>,
+
+    /// Replay session history, then stream JSON events through this Unix socket.
+    ///
+    /// Standard output remains enabled. Parent directories are created as needed.
+    /// Each connection receives all events emitted since startup, then live events.
+    /// History is retained in memory until exit.
+    #[arg(long, value_name = "PATH")]
+    pub socket: Option<PathBuf>,
 }
