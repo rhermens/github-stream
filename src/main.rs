@@ -263,14 +263,17 @@ async fn fetch_check_runs(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+    // Register before binding so every visible socket has shutdown handlers.
+    let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let socket = args.socket.as_deref().map(SocketServer::bind).transpose()?;
     let socket_events = socket.as_ref().map(SocketServer::events);
     tokio::select! {
         result = watch(args, socket_events) => result,
-        result = tokio::signal::ctrl_c() => {
-            result?;
-            Ok(())
-        }
+        _ = interrupt.recv() => Ok(()),
+        _ = terminate.recv() => Ok(()),
+        _ = hangup.recv() => Ok(()),
     }
 }
 

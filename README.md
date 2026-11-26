@@ -145,8 +145,8 @@ Reconnecting replays the session history from the beginning.
 With `--socket`, history is retained in memory even with no clients connected.
 Memory usage grows with session history; history resets when the process exits.
 Clients whose writes stall for five seconds are disconnected without blocking polling.
-The socket is removed on `Ctrl-C` and normal exit. After an abrupt termination,
-remove the leftover socket before restarting.
+The socket is removed on `Ctrl-C`, `SIGTERM`, `SIGHUP`, and normal exit. After an
+uncatchable termination such as `SIGKILL`, remove the leftover socket before restarting.
 
 ## Coverage and limits
 
